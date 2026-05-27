@@ -111,7 +111,7 @@ impl<'a> phy::TxToken for EthTxToken<'a> {
         match current_slot {
             0 => {
                 for (i, elem) in self.ethbuf.tx_buffer_0_iter().enumerate() {
-                    if i > len {
+                    if i >= len {
                         break;
                     }
                     elem.write(|w| unsafe { w.bits(TX_BUFFER[i]) });
@@ -119,7 +119,7 @@ impl<'a> phy::TxToken for EthTxToken<'a> {
             }
             1 => {
                 for (i, elem) in self.ethbuf.tx_buffer_1_iter().enumerate() {
-                    if i > len {
+                    if i >= len {
                         break;
                     }
                     elem.write(|w| unsafe { w.bits(TX_BUFFER[i]) });
@@ -153,6 +153,22 @@ pub struct IpMacData {
 }
 
 impl IpMacData {
+    pub fn from_ethmac(ethmac: &Ethmac) -> Self {
+        let ip = ethmac.ip_address().read().bits().to_be_bytes();
+        let mac_be = ((ethmac.mac_address1().read().bits() as u64) << 32)
+            | ethmac.mac_address0().read().bits() as u64;
+        let mac = [
+            ((mac_be >> 40) & 0xff) as u8,
+            ((mac_be >> 32) & 0xff) as u8,
+            ((mac_be >> 24) & 0xff) as u8,
+            ((mac_be >> 16) & 0xff) as u8,
+            ((mac_be >> 8) & 0xff) as u8,
+            (mac_be & 0xff) as u8,
+        ];
+
+        Self { ip, mac }
+    }
+
     pub fn new(ip: IpData, uniq_data: &[u8]) -> Self {
         let mut mac = [0; 6];
 

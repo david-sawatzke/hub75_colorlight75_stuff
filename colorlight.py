@@ -123,6 +123,8 @@ class BaseSoC(SoCCore):
         revision,
         sys_clk_freq=40e6,
         sdram_rate="1:1",
+        ethernet_ip_address="192.168.1.20",
+        ethernet_mac_address="0x726b895bc2e2",
         no_ident_version=False,
         **kwargs
     ):
@@ -234,9 +236,13 @@ class BaseSoC(SoCCore):
             tx_delay=0e-9,
         )
 
-        # etherbone_mac_address = 0x10E2D5000001
-        etherbone_mac_address = 0xF64874C8C483
-        etherbone_ip_address = convert_ip("192.168.1.50")
+        if isinstance(ethernet_mac_address, str):
+            etherbone_mac_address = int(ethernet_mac_address, 0)
+        else:
+            etherbone_mac_address = int(ethernet_mac_address)
+        if etherbone_mac_address < 0 or etherbone_mac_address >= (1 << 48):
+            raise ValueError("Ethernet MAC address must fit in 48 bits")
+        etherbone_ip_address = convert_ip(ethernet_ip_address)
 
         # Named this way for the bios to recognize it
         self.submodules.ethmac = SmolEth(
@@ -317,7 +323,7 @@ def main():
     parser.add_argument(
         "--mac-address",
         default="0x726b895bc2e2",
-        help="Ethernet MAC address of the board (defaullt: 0x726b895bc2e2).",
+        help="Ethernet MAC address of the board (default: 0x726b895bc2e2).",
     )
     parser.add_argument(
         # TODO If the hub75 clock is > 20MHz (from a system 40 MHz) the image gets unstable
@@ -330,7 +336,11 @@ def main():
     args = parser.parse_args()
 
     soc = BaseSoC(
-        revision=args.revision, sys_clk_freq=args.sys_clk_freq, **soc_core_argdict(args)
+        revision=args.revision,
+        sys_clk_freq=args.sys_clk_freq,
+        ethernet_ip_address=args.ip_address,
+        ethernet_mac_address=args.mac_address,
+        **soc_core_argdict(args)
     )
     builder_options = builder_argdict(args)
     # builder_options["csr_svd"] = "sw_rust/litex-pac/colorlight.svd"

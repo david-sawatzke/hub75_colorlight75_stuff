@@ -1,13 +1,12 @@
 #![no_std]
 #![no_main]
 
-use core::convert::TryInto;
 use core::fmt::Write as _;
 
 use barsign_disp::*;
 use embedded_hal::blocking::serial::Write;
 use embedded_hal::serial::Read;
-use ethernet::{Eth, IpData, IpMacData};
+use ethernet::{Eth, IpMacData};
 use hal::*;
 use heapless::Vec;
 use litex_pac as pac;
@@ -34,35 +33,28 @@ fn main() -> ! {
         sys_clk: 50_000_000,
     };
     let mut buffer = [0u8; 64];
-    let out_data = heapless::Vec::new();
-    let output = menu::Output { serial, out_data };
-    // TODO First read ip & mac, and after setting them print them again to verify it worked
     // TODO spi-memory make command public to read unique id
     // TODO unique id length is dependent on the chip, so read jedec id
 
-    let ip_data = IpData {
-        ip: [192, 168, 1, 49],
-    };
-
-    let ip_mac = IpMacData::new(ip_data, &[0xde, 0xad, 0xbe, 0xef]);
-    let mac_be = ip_mac.get_mac_be();
-
-    peripherals
-        .ethmac
-        .mac_address1()
-        .write(|w| unsafe { w.bits((mac_be >> 32) as u32) });
-    peripherals
-        .ethmac
-        .mac_address0()
-        .write(|w| unsafe { w.bits((mac_be & 0xFFFFFFFF) as u32) });
-
+    let ip_mac = IpMacData::from_ethmac(&peripherals.ethmac);
     let ip_address = IpAddress::Ipv4(Ipv4Address(ip_mac.ip));
-
-    peripherals.ethmac.ip_address().write(|w| unsafe {
-        w.bits(u32::from_be_bytes(
-            ip_address.as_bytes().try_into().unwrap(),
-        ))
-    });
+    writeln!(
+        serial,
+        "Ethernet runtime IP {}.{}.{}.{} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+        ip_mac.ip[0],
+        ip_mac.ip[1],
+        ip_mac.ip[2],
+        ip_mac.ip[3],
+        ip_mac.mac[0],
+        ip_mac.mac[1],
+        ip_mac.mac[2],
+        ip_mac.mac[3],
+        ip_mac.mac[4],
+        ip_mac.mac[5],
+    )
+    .ok();
+    let out_data = heapless::Vec::new();
+    let output = menu::Output { serial, out_data };
     let device = Eth::new(peripherals.ethmac, peripherals.ethmem);
     let mut neighbor_cache_entries = [None; 8];
     let neighbor_cache = NeighborCache::new(&mut neighbor_cache_entries[..]);

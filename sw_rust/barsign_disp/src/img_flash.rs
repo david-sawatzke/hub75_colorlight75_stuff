@@ -11,6 +11,8 @@ pub struct Flash {
 impl Flash {
     pub fn new(spi: pac::SpiflashMmap) -> Self {
         let spi = hal::SpiMem::new(spi);
+        // TODO read id over spi
+        //
         let memory = Flash25::init(spi.0, spi.1).unwrap();
         Self { memory }
     }

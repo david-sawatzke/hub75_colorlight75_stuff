@@ -1,10 +1,11 @@
-use core::fmt::Write;
-use embedded_hal::prelude::_embedded_hal_serial_Write;
-
 use crate::ethernet::IpMacData;
 use crate::hal;
 use crate::hub75::{Hub75, OutputMode};
 use crate::img_flash::Flash;
+use core::convert::Infallible;
+use core::fmt::Write;
+use embedded_hal::prelude::_embedded_hal_serial_Write;
+use embedded_io;
 use heapless::Vec;
 use litex_pac::pac;
 pub use menu::Runner;
@@ -16,6 +17,27 @@ pub struct Output {
     pub out_data: Vec<u8, 500>,
 }
 
+impl embedded_io::ErrorType for Output {
+    type Error = Infallible;
+}
+
+impl embedded_io::Write for Output {
+    fn write(&mut self, buf: &[u8]) -> Result<usize, Infallible> {
+        self.serial
+            .write_str(core::str::from_utf8(buf).unwrap())
+            .ok();
+        for byte in buf {
+            if *byte == b'\n' {
+                self.out_data.push(b'\r').ok();
+            }
+            self.out_data.push(*byte).ok();
+        }
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+}
 impl core::fmt::Write for Output {
     fn write_str(&mut self, s: &str) -> Result<(), core::fmt::Error> {
         self.serial.write_str(s).ok();
@@ -30,19 +52,12 @@ impl core::fmt::Write for Output {
 }
 
 pub struct Context {
-    pub output: Output,
     pub hub75: Hub75,
     pub flash: Flash,
     pub ip_mac: IpMacData,
 }
 
-impl core::fmt::Write for Context {
-    fn write_str(&mut self, s: &str) -> Result<(), core::fmt::Error> {
-        self.output.write_str(s).ok();
-        Ok(())
-    }
-}
-pub const ROOT_MENU: Menu<Context> = Menu {
+pub const ROOT_MENU: Menu<Output, Context> = Menu {
     label: "root",
     items: &[
         &Item {
@@ -185,46 +200,55 @@ pub const ROOT_MENU: Menu<Context> = Menu {
     exit: None,
 };
 
-fn reboot(_menu: &Menu<Context>, _item: &Item<Context>, _args: &[&str], _context: &mut Context) {
+fn reboot(
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
+    _args: &[&str],
+    _output: &mut Output,
+    _context: &mut Context,
+) {
     // Safe, because the soc is reset *now*
     unsafe { (*pac::Ctrl::ptr()).reset().write(|w| w.soc_rst().set_bit()) };
 }
 
 fn default_image(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    _output: &mut Output,
     context: &mut Context,
 ) {
     use crate::img;
     let hub75 = &mut context.hub75;
-    let image = img::load_default_image();
-    hub75.set_img_param(image.0, image.1);
-    hub75.write_img_data(0, image.3);
+    // let image = img::load_default_image();
+    // hub75.set_img_param(image.0, image.1);
+    // hub75.write_img_data(0, image.3);
     hub75.set_mode(OutputMode::FullColor);
     hub75.on();
 }
 
 fn default_indexed_image(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    _output: &mut Output,
     context: &mut Context,
 ) {
     use crate::img;
     let hub75 = &mut context.hub75;
-    let image = img::load_default_indexed_image();
-    hub75.set_img_param(image.0, image.1);
-    hub75.write_img_data(0, image.3);
+    // let image = img::load_default_indexed_image();
+    // hub75.set_img_param(image.0, image.1);
+    // hub75.write_img_data(0, image.3);
     hub75.set_mode(OutputMode::Indexed);
-    hub75.set_palette(0, image.4);
+    // hub75.set_palette(0, image.4);
     hub75.on();
 }
 
 fn load_spi_image(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    _output: &mut Output,
     context: &mut Context,
 ) {
     use crate::img;
@@ -238,9 +262,10 @@ fn load_spi_image(
 }
 
 fn save_spi_image(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    _output: &mut Output,
     context: &mut Context,
 ) {
     use crate::img;
@@ -256,33 +281,42 @@ fn save_spi_image(
     context.flash.write_image(img_data);
 }
 
-fn on(_menu: &Menu<Context>, _item: &Item<Context>, _args: &[&str], context: &mut Context) {
+fn on(
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
+    _args: &[&str],
+    _output: &mut Output,
+    context: &mut Context,
+) {
     context.hub75.on();
 }
 
-fn off(_menu: &Menu<Context>, _item: &Item<Context>, _args: &[&str], context: &mut Context) {
+fn off(
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
+    _args: &[&str],
+    _output: &mut Output,
+    context: &mut Context,
+) {
     context.hub75.off();
 }
 
 fn get_image_param(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    output: &mut Output,
     context: &mut Context,
 ) {
     let (width, length) = context.hub75.get_img_param();
-    writeln!(
-        context.output,
-        r#"{{"width": {}, "length": {}}}"#,
-        width, length
-    )
-    .unwrap();
+    writeln!(output, r#"{{"width": {}, "length": {}}}"#, width, length).unwrap();
 }
 
 fn set_image_param(
-    _menu: &Menu<Context>,
-    item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    item: &Item<Output, Context>,
     args: &[&str],
+    output: &mut Output,
     context: &mut Context,
 ) {
     let width: Result<u16, _> = argument_finder(item, args, "width")
@@ -294,15 +328,16 @@ fn set_image_param(
         .unwrap()
         .parse();
     if width.is_err() || length.is_err() {
-        writeln!(context.output, "Invalid number given").unwrap();
+        writeln!(output, "Invalid number given").unwrap();
         return;
     }
     context.hub75.set_img_param(width.unwrap(), length.unwrap());
 }
 fn get_panel_param(
-    _menu: &Menu<Context>,
-    item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    item: &Item<Output, Context>,
     args: &[&str],
+    output_wr: &mut Output,
     context: &mut Context,
 ) {
     let output: Result<u8, _> = argument_finder(item, args, "output")
@@ -314,23 +349,24 @@ fn get_panel_param(
         .unwrap()
         .parse();
     if output.is_err() || chain_num.is_err() {
-        writeln!(context.output, "Invalid number given").unwrap();
+        writeln!(output_wr, "Invalid number given").unwrap();
         return;
     }
     let (x, y, rotation) = context
         .hub75
         .get_panel_param(output.unwrap(), chain_num.unwrap());
     writeln!(
-        context.output,
+        output_wr,
         r#"{{"x": {}, "y": {}, "rotation": {}}}"#,
         x, y, rotation
     )
     .unwrap();
 }
 fn set_panel_param(
-    _menu: &Menu<Context>,
-    item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    item: &Item<Output, Context>,
     args: &[&str],
+    output_wr: &mut Output,
     context: &mut Context,
 ) {
     let output: Result<u8, _> = argument_finder(item, args, "output")
@@ -348,7 +384,7 @@ fn set_panel_param(
         .unwrap()
         .parse();
     if output.is_err() || chain_num.is_err() || x.is_err() || y.is_err() {
-        writeln!(context.output, "Invalid number given").unwrap();
+        writeln!(output_wr, "Invalid number given").unwrap();
         return;
     }
     context.hub75.set_panel_param(
@@ -361,9 +397,10 @@ fn set_panel_param(
 }
 
 fn set_default_panel_params(
-    _menu: &Menu<Context>,
-    _item: &Item<Context>,
+    _menu: &Menu<Output, Context>,
+    _item: &Item<Output, Context>,
     _args: &[&str],
+    _output: &mut Output,
     context: &mut Context,
 ) {
     context.hub75.set_panel_param(0, 0, 0, 0, 0);

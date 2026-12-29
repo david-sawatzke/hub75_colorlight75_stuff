@@ -1,25 +1,27 @@
 use core::convert::TryInto;
-pub static IMG_FILE: &[u8] = include_bytes!("../../../img_data.bin");
-pub static IMG_FILE_INDEXED: &[u8] = include_bytes!("../../../img_data_indexed.bin");
+// pub static IMG_FILE: &[u8] = include_bytes!("../../../img_data.bin");
+// pub static IMG_FILE_INDEXED: &[u8] = include_bytes!("../../../img_data_indexed.bin");
 
-pub fn load_default_image() -> (
-    u16,
-    u32,
-    impl Iterator<Item = u32>,
-    impl Iterator<Item = u32>,
-) {
-    load_image(IMG_FILE).expect("Precompiled image should be valid")
-}
+// pub fn load_default_image() -> (
+//     u16,
+//     u32,
+//     impl Iterator<Item = u32>,
+//     impl Iterator<Item = u32>,
+// ) {
+//     panic!()
+//     // load_image(IMG_FILE).expect("Precompiled image should be valid")
+// }
 
-pub fn load_default_indexed_image() -> (
-    u16,
-    u32,
-    impl Iterator<Item = u32>,
-    impl Iterator<Item = u32>,
-    impl Iterator<Item = u32>,
-) {
-    load_indexed_image(IMG_FILE_INDEXED).expect("Precompiled indexed image should be valid")
-}
+// pub fn load_default_indexed_image() -> (
+//     u16,
+//     u32,
+//     impl Iterator<Item = u32>,
+//     impl Iterator<Item = u32>,
+//     impl Iterator<Item = u32>,
+// ) {
+//     panic!()
+//     // load_indexed_image(IMG_FILE_INDEXED).expect("Precompiled indexed image should be valid")
+// }
 
 /// Load indexed image with header & stuff
 pub fn load_indexed_image(

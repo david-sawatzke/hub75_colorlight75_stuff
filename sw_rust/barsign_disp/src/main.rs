@@ -107,14 +107,13 @@ fn main() -> ! {
         hub75.on();
     }
 
-    let context = menu::Context {
+    let mut context = menu::Context {
         ip_mac,
-        output,
         hub75,
         flash,
     };
 
-    let mut r = menu::Runner::new(&menu::ROOT_MENU, &mut buffer, context);
+    let mut r = menu::Runner::new(menu::ROOT_MENU, &mut buffer, output, &mut context);
 
     let mut time = Instant::from_millis(0);
     let mut telnet_active = false;
@@ -129,12 +128,12 @@ fn main() -> ! {
         {
             let socket = iface.get_socket::<TcpSocket>(tcp_server_handle);
             if !socket.is_open() & socket.listen(23).is_err() {
-                writeln!(r.context.output.serial, "Couldn't listen to telnet port").ok();
+                writeln!(r.interface.serial, "Couldn't listen to telnet port").ok();
             }
             if !telnet_active & socket.is_active() {
-                r.context.output.out_data.clear();
-                r.context
-                    .output
+                r.interface.out_data.clear();
+                r
+                    .interface
                     .out_data
                     .extend_from_slice(
                         // Taken from https://stackoverflow.com/a/4532395
@@ -157,7 +156,7 @@ fn main() -> ! {
 
                     for byte in &buffer[..received] {
                         if *byte != 0 {
-                            r.input_byte(*byte);
+                            r.input_byte(*byte, &mut context);
                         }
                         // r.input_byte(if data == b'\n' { b'\r' } else { data });
                     }
@@ -169,10 +168,10 @@ fn main() -> ! {
             }
 
             if socket.can_send() {
-                if let Ok(sent) = socket.send_slice(&r.context.output.out_data) {
-                    let new_data = Vec::from_slice(&r.context.output.out_data[sent..])
+                if let Ok(sent) = socket.send_slice(&r.interface.out_data) {
+                    let new_data = Vec::from_slice(&r.interface.out_data[sent..])
                         .expect("New size is the same as the old size, can never fail");
-                    r.context.output.out_data = new_data;
+                    r.interface.out_data = new_data;
                 }
             }
         }
@@ -180,7 +179,7 @@ fn main() -> ! {
         {
             let socket = iface.get_socket::<UdpSocket>(udp_server_handle);
             if !socket.is_open() & !socket.bind(6454).is_ok() {
-                writeln!(r.context.output.serial, "Couldn't open artnet port").ok();
+                writeln!(r.interface.serial, "Couldn't open artnet port").ok();
             }
 
             match socket.recv() {
@@ -189,20 +188,20 @@ fn main() -> ! {
                         // Palette is set via the two *last* universes
                         let palette_offset = ((1 << 16) - 2) * 170;
                         if offset < palette_offset {
-                            // r.context.hub75.write_img_data(offset, data);
+                            // context.hub75.write_img_data(offset, data);
                         } else {
-                            r.context
+                            context
                                 .hub75
                                 .set_palette((offset - palette_offset) as u8, data);
                         }
-                        // writeln!(r.context.serial, "{}", offset);
+                        // writeln!(context.serial, "{}", offset);
                     }
                 }
                 Err(_) => (),
             };
         }
-        if let Ok(data) = r.context.output.serial.read() {
-            r.input_byte(if data == b'\n' { b'\r' } else { data });
+        if let Ok(data) = r.interface.serial.read() {
+            r.input_byte(if data == b'\n' { b'\r' } else { data }, &mut context);
         }
 
         // match iface.poll_delay(&sockets, time) {
